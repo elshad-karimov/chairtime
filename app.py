@@ -1,0 +1,141 @@
+import sqlite3
+from contextlib import closing
+from datetime import date, datetime, time, timedelta
+from pathlib import Path
+
+from flask import Flask, abort, redirect, render_template, request, url_for
+
+ROOT = Path(__file__).resolve().parent
+DATABASE = ROOT / "instance" / "chairtime.db"
+
+
+def connect(database):
+    db = sqlite3.connect(database)
+    db.row_factory = sqlite3.Row
+    db.execute("PRAGMA foreign_keys = ON")
+    return db
+
+
+def create_app(database=DATABASE):
+    app = Flask(__name__)
+
+    @app.template_filter()
+    def money(cents):
+        if cents is None:
+            return "Missing"
+        return f"{cents / 100:,.2f}"
+
+    @app.get("/")
+    def home():
+        return redirect(url_for("schedule"))
+
+    @app.route("/book", methods=["GET", "POST"])
+    def book():
+        form = request.form if request.method == "POST" else request.args
+        error = None
+        status = 200
+        with closing(connect(database)) as db, db:
+            services = db.execute("SELECT * FROM services ORDER BY name").fetchall()
+            stylists = [row["stylist"] for row in db.execute(
+                "SELECT DISTINCT stylist FROM bookings ORDER BY stylist"
+            )]
+            if request.method == "POST":
+                stylist = form.get("stylist", "")
+                client = form.get("client", "").strip()
+                service = next((row for row in services if row["id"] == form.get("service")), None)
+                try:
+                    day = date.fromisoformat(form.get("date", ""))
+                    clock = time.fromisoformat(form.get("time", ""))
+                    if clock.tzinfo or clock.second or clock.microsecond:
+                        raise ValueError
+                    start = datetime.combine(day, clock)
+                    end = start + timedelta(minutes=service["minutes"]) if service else start
+                except (ValueError, OverflowError):
+                    error = "Enter a valid date and time."
+                if not error and (stylist not in stylists or not client or service is None):
+                    error = "Choose a stylist and service and enter the client’s name."
+                if error:
+                    status = 400
+                else:
+                    starts_at = start.isoformat(timespec="minutes")
+                    ends_at = end.isoformat(timespec="minutes")
+                    db.execute("BEGIN IMMEDIATE")
+                    conflict = db.execute(
+                        """SELECT 1 FROM bookings
+                           WHERE stylist = ? AND status != 'cancelled'
+                             AND starts_at < ? AND ends_at > ?
+                           LIMIT 1""",
+                        (stylist, ends_at, starts_at),
+                    ).fetchone()
+                    if conflict:
+                        error = "That stylist already has a booking during this slot."
+                        status = 409
+                    else:
+                        db.execute(
+                            """INSERT INTO bookings
+                               (stylist, client, service_id, starts_at, ends_at, status, price_cents)
+                               VALUES (?, ?, ?, ?, ?, 'scheduled', ?)""",
+                            (stylist, client, service["id"], starts_at, ends_at, service["price_cents"]),
+                        )
+                        return redirect(url_for("schedule", day=day.isoformat()), code=303)
+        return render_template(
+            "book.html", form=form, services=services, stylists=stylists, error=error,
+            today=date.today().isoformat(),
+        ), status
+
+    @app.get("/schedule")
+    @app.get("/schedule/<day>")
+    def schedule(day=None):
+        if day is None:
+            return redirect(url_for("schedule", day=request.args.get("date") or date.today().isoformat()))
+        try:
+            selected = date.fromisoformat(day)
+            tomorrow = selected + timedelta(days=1)
+        except (ValueError, OverflowError):
+            abort(400, "Enter a valid schedule date.")
+        with closing(connect(database)) as db:
+            bookings = db.execute(
+                """SELECT bookings.*, services.name AS service
+                   FROM bookings JOIN services ON services.id = bookings.service_id
+                   WHERE starts_at < ? AND ends_at > ?
+                   ORDER BY stylist, starts_at, bookings.id""",
+                (tomorrow.isoformat(), selected.isoformat() + "T00:00"),
+            ).fetchall()
+        return render_template("schedule.html", day=selected.isoformat(), bookings=bookings)
+
+    @app.post("/bookings/<int:booking_id>/status")
+    def change_status(booking_id):
+        status = request.form.get("status")
+        if status not in ("completed", "cancelled"):
+            abort(400)
+        with closing(connect(database)) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            booking = db.execute("SELECT starts_at, status FROM bookings WHERE id = ?", (booking_id,)).fetchone()
+            if booking is None:
+                abort(404)
+            if booking["status"] != "scheduled":
+                abort(409, "Only scheduled bookings can change status.")
+            db.execute("UPDATE bookings SET status = ? WHERE id = ?", (status, booking_id))
+        return redirect(url_for("schedule", day=booking["starts_at"][:10]), code=303)
+
+    @app.get("/revenue")
+    @app.get("/revenue/<month>")
+    def revenue(month=None):
+        if month is None:
+            return redirect(url_for("revenue", month=request.args.get("month") or date.today().isoformat()[:7]))
+        try:
+            first = date.fromisoformat(month + "-01")
+            next_month = (first + timedelta(days=32)).replace(day=1)
+        except (ValueError, OverflowError):
+            abort(400, "Enter a valid report month.")
+        with closing(connect(database)) as db:
+            totals = db.execute(
+                """SELECT COALESCE(SUM(price_cents), 0) AS total,
+                          COUNT(*) - COUNT(price_cents) AS missing
+                   FROM bookings
+                   WHERE status = 'completed' AND starts_at >= ? AND starts_at < ?""",
+                (first.isoformat(), next_month.isoformat()),
+            ).fetchone()
+        return render_template("revenue.html", month=month, totals=totals)
+
+    return app

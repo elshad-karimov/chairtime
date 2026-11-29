@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{% endblock %} · Chairtime</title>
+<style>
+  body { font: 1rem/1.5 system-ui, sans-serif; margin: 2rem auto; padding: 0 1rem; max-width: 70rem; color: #252521; }
+  nav { display: flex; flex-wrap: wrap; gap: 1rem; border-bottom: 1px solid #ddd; padding-bottom: 1rem; }
+  a { color: #375448; }
+  label { display: inline-block; }
+  input, select, button { font: inherit; padding: .3rem .45rem; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: .55rem; border-bottom: 1px solid #ddd; }
+  .table { overflow-x: auto; }
+  .warning { color: #872c23; }
+</style>
+<nav aria-label="Main">
+  <a href="{{ url_for('schedule') }}">Daily schedule</a>
+  <a href="{{ url_for('book') }}">Book a slot</a>
+  <a href="{{ url_for('revenue') }}">Monthly revenue</a>
+</nav>
+<main>{% block content %}{% endblock %}</main>
+</html>

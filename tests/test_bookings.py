@@ -1,0 +1,73 @@
+from contextlib import closing
+
+import pytest
+
+from app import connect, create_app
+from import_csv import import_csvs
+
+
+@pytest.fixture
+def seeded_app(tmp_path):
+    (tmp_path / "services.csv").write_text(
+        "service_id,name,minutes,price\nS1,Cut,30,40.00\n"
+    )
+    (tmp_path / "bookings.csv").write_text(
+        "booking_id,date,time,stylist,client,service_id,price,status\n"
+        "1,2026-06-01,09:00,Aisha,Sam,S1,30.50,completed\n"
+        "1,2026-06-01,09:00,Aisha,Sam,S1,30.50,completed\n"
+        "2,2026-06-01,09:15,Aisha,Jamie,S1,,completed\n"
+        "3,2026-06-01,10:00,Aisha,Taylor,S1,90.00,cancelled\n"
+        "4,2026-06-01,09:00,Leo,Casey,S1,20.25,completed\n"
+        "5,2026-07-01,09:00,Aisha,Robin,S1,60.00,completed\n"
+    )
+    database = tmp_path / "test.db"
+    import_csvs(database, tmp_path)
+    app = create_app(database)
+    app.testing = True
+    return app.test_client(), database
+
+
+def book(client, time, stylist="Aisha"):
+    return client.post("/book", data={
+        "date": "2026-06-01", "time": time, "stylist": stylist,
+        "service": "S1", "client": "New Client",
+    })
+
+
+def test_same_stylist_cannot_double_book(seeded_app):
+    client, database = seeded_app
+    assert book(client, "09:30").status_code == 409
+    assert book(client, "08:45").status_code == 409
+    assert book(client, "09:30", "Leo").status_code == 303
+    assert book(client, "09:45").status_code == 303
+    assert book(client, "10:15").status_code == 303
+    assert book(client, "10:30").status_code == 409
+    with closing(connect(database)) as db:
+        assert db.execute("SELECT COUNT(*) FROM bookings").fetchone()[0] == 8
+
+
+def test_monthly_revenue_counts_only_priced_completed_bookings(seeded_app):
+    client, _ = seeded_app
+    assert book(client, "11:00").status_code == 303
+    assert book(client, "12:00").status_code == 303
+    schedule = client.get("/schedule/2026-06-01")
+    assert b"Mark completed" in schedule.data
+    june = client.get("/revenue/2026-06")
+    assert b"revenue <strong>50.75</strong>" in june.data
+    assert b"missing prices <strong>1</strong>" in june.data
+    assert client.post("/bookings/6/status", data={"status": "completed"}).status_code == 303
+    assert client.post("/bookings/7/status", data={"status": "cancelled"}).status_code == 303
+    assert b"revenue <strong>90.75</strong>" in client.get("/revenue/2026-06").data
+    assert b"revenue <strong>60.00</strong>" in client.get("/revenue/2026-07").data
+    assert book(client, "12:00").status_code == 303
+
+
+def test_import_preserves_missing_price_and_flags_overlaps(seeded_app, tmp_path):
+    client, database = seeded_app
+    assert import_csvs(database, tmp_path) == "CSV import already completed."
+    with closing(connect(database)) as db:
+        rows = db.execute("SELECT id, price_cents, import_overlap FROM bookings ORDER BY id").fetchall()
+    assert [tuple(row) for row in rows] == [
+        (1, 3050, 1), (2, None, 1), (3, 9000, 0), (4, 2025, 0), (5, 6000, 0),
+    ]
+    assert client.get("/schedule/2026-06-01").data.count(b"Imported overlap") == 2

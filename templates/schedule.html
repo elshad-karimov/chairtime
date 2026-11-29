@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Daily schedule{% endblock %}
+{% block content %}
+<h1>Daily schedule</h1>
+<form action="{{ url_for('schedule') }}">
+  <label>Date <input type="date" name="date" value="{{ day }}" required></label>
+  <button>Show schedule</button>
+  <a href="{{ url_for('book', date=day) }}">Book on this date</a>
+</form>
+{% if bookings %}
+<div class="table">
+  <table>
+    <thead><tr>
+      <th>Stylist</th><th>Time</th><th>Client</th><th>Service</th><th>Status</th><th>Actions</th>
+    </tr></thead>
+    <tbody>
+    {% for booking in bookings %}
+      <tr>
+        <td>{{ booking.stylist }}</td>
+        <td>{{ booking.starts_at[11:] }}–{{ booking.ends_at[11:] }}
+          {% if booking.starts_at[:10] != booking.ends_at[:10] %}
+            ({{ booking.starts_at[:10] }} to {{ booking.ends_at[:10] }})
+          {% endif %}
+        </td>
+        <td>{{ booking.client }}</td>
+        <td>{{ booking.service }}</td>
+        <td>{{ booking.status | capitalize }}
+          {% if booking.import_overlap %}<br><span class="warning">Imported overlap</span>{% endif %}
+        </td>
+        <td>
+          {% if booking.status == 'scheduled' %}
+          <form method="post" action="{{ url_for('change_status', booking_id=booking.id) }}">
+            <button name="status" value="completed">Mark completed</button>
+            <button name="status" value="cancelled">Cancel booking</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<p>No appointments for this date.</p>
+{% endif %}
+{% endblock %}

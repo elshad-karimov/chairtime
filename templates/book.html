@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Book a slot{% endblock %}
+{% block content %}
+<h1>Book a slot</h1>
+{% if error %}<p class="warning" role="alert">{{ error }}</p>{% endif %}
+<form method="post" action="{{ url_for('book') }}">
+  <p><label>Date <input type="date" name="date" value="{{ form.get('date', today) }}" required></label></p>
+  <p><label>Time <input type="time" name="time" value="{{ form.get('time', '') }}" required></label></p>
+  <p><label>Stylist
+    <select name="stylist" required>
+      <option value="">Choose a stylist</option>
+      {% for stylist in stylists %}
+        <option {% if stylist == form.get('stylist') %}selected{% endif %}>{{ stylist }}</option>
+      {% endfor %}
+    </select>
+  </label></p>
+  <p><label>Service
+    <select name="service" required>
+      <option value="">Choose a service</option>
+      {% for service in services %}
+        <option value="{{ service.id }}" {% if service.id == form.get('service') %}selected{% endif %}>
+          {{ service.name }} · {{ service.minutes }} min · {{ service.price_cents | money }}
+        </option>
+      {% endfor %}
+    </select>
+  </label></p>
+  <p><label>Client name <input name="client" value="{{ form.get('client', '') }}" required></label></p>
+  <button>Book appointment</button>
+</form>
+{% endblock %}
