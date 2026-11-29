@@ -1,5 +1,7 @@
-from contextlib import closing
+import csv
 import re
+from contextlib import closing
+from io import StringIO
 
 import pytest
 
@@ -80,6 +82,58 @@ def test_monthly_revenue_groups_completed_bookings_by_stylist(seeded_app):
     assert stylist_rows("2026-06") == [("Aisha", "30.50", "2"), ("Leo", "20.25", "1")]
     assert stylist_rows("2026-07") == [("Aisha", "60.00", "1")]
     assert stylist_rows("2026-08") == []
+
+
+def test_revenue_csv_groups_completed_bookings_for_selected_month_and_totals_them(seeded_app):
+    client, _ = seeded_app
+    assert book(client, "11:00").status_code == 303
+    assert book(client, "12:00").status_code == 303
+    assert client.post("/bookings/7/status", data={"status": "no-show"}).status_code == 303
+
+    response = client.get("/revenue/2026-06.csv")
+    assert response.status_code == 200
+    assert response.mimetype == "text/csv"
+    assert response.headers["Content-Disposition"] == 'attachment; filename="revenue-2026-06.csv"'
+    assert list(csv.reader(StringIO(response.get_data(as_text=True)))) == [
+        ["Stylist", "Completed revenue", "Completed bookings"],
+        ["Aisha", "30.50", "2"],
+        ["Leo", "20.25", "1"],
+        ["TOTAL", "50.75", "3"],
+    ]
+
+
+def test_revenue_csv_preserves_stylist_names_and_exports_plain_decimal_amounts(seeded_app):
+    client, database = seeded_app
+    with closing(connect(database)) as db, db:
+        db.execute('UPDATE bookings SET stylist = ?, price_cents = ? WHERE id = 4', ('Léo, Jr.', 102025))
+
+    response = client.get("/revenue/2026-06.csv")
+    assert list(csv.reader(StringIO(response.get_data(as_text=True))))[2:] == [
+        ["Léo, Jr.", "1020.25", "1"],
+        ["TOTAL", "1050.75", "3"],
+    ]
+
+
+def test_revenue_csv_includes_zero_totals_for_month_without_completed_bookings(seeded_app):
+    client, _ = seeded_app
+    response = client.get("/revenue/2026-08.csv")
+    assert response.status_code == 200
+    assert list(csv.reader(StringIO(response.get_data(as_text=True)))) == [
+        ["Stylist", "Completed revenue", "Completed bookings"],
+        ["TOTAL", "0.00", "0"],
+    ]
+
+
+def test_revenue_csv_rejects_invalid_report_month(seeded_app):
+    client, _ = seeded_app
+    assert client.get("/revenue/2026-13.csv").status_code == 400
+
+
+def test_monthly_revenue_links_to_csv_for_selected_month(seeded_app):
+    client, _ = seeded_app
+    response = client.get("/revenue?month=2026-07", follow_redirects=True)
+    assert response.status_code == 200
+    assert b'href="/revenue/2026-07.csv"' in response.data
 
 
 def test_import_preserves_missing_price_and_flags_overlaps(seeded_app, tmp_path):

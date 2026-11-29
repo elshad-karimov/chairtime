@@ -1,9 +1,12 @@
+import csv
 import sqlite3
 from contextlib import closing
 from datetime import date, datetime, time, timedelta
+from decimal import Decimal
+from io import StringIO
 from pathlib import Path
 
-from flask import Flask, abort, redirect, render_template, request, url_for
+from flask import Flask, Response, abort, redirect, render_template, request, url_for
 
 ROOT = Path(__file__).resolve().parent
 DATABASE = ROOT / "instance" / "chairtime.db"
@@ -151,11 +154,7 @@ def create_app(database=DATABASE):
             db.execute("UPDATE bookings SET status = ? WHERE id = ?", (status, booking_id))
         return redirect(url_for("schedule", day=booking["starts_at"][:10]), code=303)
 
-    @app.get("/revenue")
-    @app.get("/revenue/<month>")
-    def revenue(month=None):
-        if month is None:
-            return redirect(url_for("revenue", month=request.args.get("month") or date.today().isoformat()[:7]))
+    def monthly_revenue(month):
         try:
             first = date.fromisoformat(month + "-01")
             next_month = (first + timedelta(days=32)).replace(day=1)
@@ -174,8 +173,32 @@ def create_app(database=DATABASE):
             ).fetchall()
         totals = {
             "total": sum(row["total"] for row in stylist_totals),
+            "completed": sum(row["completed"] for row in stylist_totals),
             "missing": sum(row["missing"] for row in stylist_totals),
         }
+        return stylist_totals, totals
+
+    @app.get("/revenue")
+    @app.get("/revenue/<month>")
+    def revenue(month=None):
+        if month is None:
+            return redirect(url_for("revenue", month=request.args.get("month") or date.today().isoformat()[:7]))
+        stylist_totals, totals = monthly_revenue(month)
         return render_template("revenue.html", month=month, totals=totals, stylist_totals=stylist_totals)
+
+    @app.get("/revenue/<month>.csv")
+    def revenue_csv(month):
+        stylist_totals, totals = monthly_revenue(month)
+        output = StringIO(newline="")
+        writer = csv.writer(output)
+        writer.writerow(("Stylist", "Completed revenue", "Completed bookings"))
+        for row in [*stylist_totals, {"stylist": "TOTAL", **totals}]:
+            amount = Decimal(row["total"]) / 100
+            writer.writerow((row["stylist"], f"{amount:.2f}", row["completed"]))
+        return Response(
+            output.getvalue(),
+            mimetype="text/csv",
+            headers={"Content-Disposition": f'attachment; filename="revenue-{month}.csv"'},
+        )
 
     return app

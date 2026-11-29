@@ -1,1 +1,2 @@
+- 2026-11-29 — You can download the monthly revenue report as a CSV with each stylist’s revenue and completed bookings, plus the salon totals.
 - 2026-11-29 — The monthly report now shows how much each stylist earned from completed bookings and how many they completed.

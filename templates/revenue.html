@@ -6,6 +6,7 @@
   <label>Month <input type="month" name="month" value="{{ month }}" required></label>
   <button>Show report</button>
 </form>
+<p><a href="{{ url_for('revenue_csv', month=month) }}">Download CSV</a></p>
 <p>Completed booking revenue <strong>{{ totals.total | money }}</strong></p>
 <p>Completed bookings with missing prices <strong>{{ totals.missing }}</strong></p>
 <h2>Revenue by stylist</h2>
