@@ -16,8 +16,41 @@ def connect(database):
     return db
 
 
+def migrate_booking_status(db):
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        table = db.execute(
+            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'bookings'"
+        ).fetchone()
+        if table is None or "'no-show'" in table["sql"]:
+            return
+
+        db.execute("ALTER TABLE bookings RENAME TO bookings_before_no_show")
+        db.execute(
+            """CREATE TABLE bookings (
+                id INTEGER PRIMARY KEY,
+                stylist TEXT NOT NULL,
+                client TEXT NOT NULL,
+                service_id TEXT NOT NULL REFERENCES services(id),
+                starts_at TEXT NOT NULL,
+                ends_at TEXT NOT NULL CHECK (ends_at > starts_at),
+                status TEXT NOT NULL CHECK (status IN ('scheduled', 'completed', 'cancelled', 'no-show')),
+                price_cents INTEGER,
+                import_overlap INTEGER NOT NULL DEFAULT 0
+            )"""
+        )
+        columns = "id, stylist, client, service_id, starts_at, ends_at, status, price_cents, import_overlap"
+        db.execute(f"INSERT INTO bookings ({columns}) SELECT {columns} FROM bookings_before_no_show")
+        db.execute("DROP TABLE bookings_before_no_show")
+        db.execute("CREATE INDEX bookings_by_stylist ON bookings (stylist, starts_at)")
+        db.execute("CREATE INDEX bookings_by_start ON bookings (starts_at)")
+
+
 def create_app(database=DATABASE):
     app = Flask(__name__)
+    if Path(database).is_file():
+        with closing(connect(database)) as db:
+            migrate_booking_status(db)
 
     @app.template_filter()
     def money(cents):
@@ -106,7 +139,7 @@ def create_app(database=DATABASE):
     @app.post("/bookings/<int:booking_id>/status")
     def change_status(booking_id):
         status = request.form.get("status")
-        if status not in ("completed", "cancelled"):
+        if status not in ("completed", "cancelled", "no-show"):
             abort(400)
         with closing(connect(database)) as db, db:
             db.execute("BEGIN IMMEDIATE")

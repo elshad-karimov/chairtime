@@ -31,7 +31,8 @@ Start the owner-facing app and open <http://127.0.0.1:5000>.
 
 To see the imported bookings, select a date from June through November 2026.
 New appointments start as scheduled. Use the daily schedule to complete or
-cancel them. Monthly revenue uses the appointment date and the recorded
+cancel them, or mark them as no-shows. A no-show stays on the schedule and
+keeps the time slot booked. Monthly revenue uses the appointment date and the recorded
 price of completed bookings. The report counts any completed bookings whose
 price is missing separately.
 

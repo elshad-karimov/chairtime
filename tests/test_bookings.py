@@ -2,7 +2,7 @@ from contextlib import closing
 
 import pytest
 
-from app import connect, create_app
+from app import ROOT, connect, create_app
 from import_csv import import_csvs
 
 
@@ -71,3 +71,42 @@ def test_import_preserves_missing_price_and_flags_overlaps(seeded_app, tmp_path)
         (1, 3050, 1), (2, None, 1), (3, 9000, 0), (4, 2025, 0), (5, 6000, 0),
     ]
     assert client.get("/schedule/2026-06-01").data.count(b"Imported overlap") == 2
+
+
+def test_no_show_stays_on_schedule_and_blocks_slot(seeded_app):
+    client, _ = seeded_app
+    assert book(client, "11:00").status_code == 303
+    schedule = client.get("/schedule/2026-06-01")
+    assert b'value="no-show">Mark no-show' in schedule.data
+    response = client.post("/bookings/6/status", data={"status": "no-show"}, follow_redirects=True)
+    assert response.status_code == 200
+    assert b"No-show" in response.data
+    assert b"New Client" in response.data
+    assert b"Mark no-show" not in response.data
+    for status in ("completed", "cancelled", "no-show"):
+        assert client.post("/bookings/6/status", data={"status": status}).status_code == 409
+    assert book(client, "11:00").status_code == 409
+    assert book(client, "11:30").status_code == 303
+    june = client.get("/revenue/2026-06")
+    assert b"revenue <strong>50.75</strong>" in june.data
+    assert b"missing prices <strong>1</strong>" in june.data
+
+
+def test_existing_database_accepts_no_show_without_reimport(tmp_path):
+    database = tmp_path / "legacy.db"
+    with closing(connect(database)) as db, db:
+        db.executescript((ROOT / "schema.sql").read_text().replace(", 'no-show'", ""))
+        db.execute("INSERT INTO services VALUES ('S1', 'Cut', 30, 4000)")
+        db.execute(
+            """INSERT INTO bookings VALUES
+               (42, 'Aisha', 'Sam', 'S1', '2026-06-01T09:00', '2026-06-01T09:30',
+                'scheduled', NULL, 1)"""
+        )
+        db.execute("INSERT INTO csv_import VALUES (1)")
+
+    client = create_app(database).test_client()
+    assert client.post("/bookings/42/status", data={"status": "no-show"}).status_code == 303
+    assert import_csvs(database, tmp_path) == "CSV import already completed."
+    with closing(connect(database)) as db:
+        row = db.execute("SELECT id, status, price_cents, import_overlap FROM bookings").fetchone()
+        assert tuple(row) == (42, "no-show", None, 1)

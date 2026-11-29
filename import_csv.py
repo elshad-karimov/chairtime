@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
-from app import DATABASE, ROOT, connect
+from app import DATABASE, ROOT, connect, migrate_booking_status
 
 
 def unique_rows(path):
@@ -25,6 +25,7 @@ def import_csvs(database=DATABASE, source=ROOT):
     Path(database).parent.mkdir(parents=True, exist_ok=True)
     with closing(connect(database)) as db, db:
         db.executescript((ROOT / "schema.sql").read_text())
+        migrate_booking_status(db)
         db.execute("BEGIN IMMEDIATE")
         if db.execute("SELECT 1 FROM csv_import").fetchone():
             return "CSV import already completed."
