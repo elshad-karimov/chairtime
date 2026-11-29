@@ -1,0 +1,1 @@
+- 2026-11-29 — The monthly report now shows how much each stylist earned from completed bookings and how many they completed.

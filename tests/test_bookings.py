@@ -1,4 +1,5 @@
 from contextlib import closing
+import re
 
 import pytest
 
@@ -60,6 +61,25 @@ def test_monthly_revenue_counts_only_priced_completed_bookings(seeded_app):
     assert b"revenue <strong>90.75</strong>" in client.get("/revenue/2026-06").data
     assert b"revenue <strong>60.00</strong>" in client.get("/revenue/2026-07").data
     assert book(client, "12:00").status_code == 303
+
+
+def test_monthly_revenue_groups_completed_bookings_by_stylist(seeded_app):
+    client, _ = seeded_app
+    assert book(client, "11:00").status_code == 303
+    assert book(client, "12:00").status_code == 303
+    assert client.post("/bookings/7/status", data={"status": "no-show"}).status_code == 303
+
+    def stylist_rows(month):
+        response = client.get(f"/revenue/{month}")
+        assert response.status_code == 200
+        return re.findall(
+            r'<th scope="row">([^<]+)</th>\s*<td>([^<]+)</td>\s*<td>(\d+)</td>',
+            response.get_data(as_text=True),
+        )
+
+    assert stylist_rows("2026-06") == [("Aisha", "30.50", "2"), ("Leo", "20.25", "1")]
+    assert stylist_rows("2026-07") == [("Aisha", "60.00", "1")]
+    assert stylist_rows("2026-08") == []
 
 
 def test_import_preserves_missing_price_and_flags_overlaps(seeded_app, tmp_path):

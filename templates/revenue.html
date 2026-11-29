@@ -8,4 +8,23 @@
 </form>
 <p>Completed booking revenue <strong>{{ totals.total | money }}</strong></p>
 <p>Completed bookings with missing prices <strong>{{ totals.missing }}</strong></p>
+<h2>Revenue by stylist</h2>
+{% if stylist_totals %}
+<table>
+  <thead>
+    <tr><th scope="col">Stylist</th><th scope="col">Completed revenue</th><th scope="col">Completed bookings</th></tr>
+  </thead>
+  <tbody>
+    {% for row in stylist_totals %}
+    <tr>
+      <th scope="row">{{ row.stylist }}</th>
+      <td>{{ row.total | money }}</td>
+      <td>{{ row.completed }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>No completed bookings this month.</p>
+{% endif %}
 {% endblock %}

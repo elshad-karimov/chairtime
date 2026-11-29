@@ -162,13 +162,20 @@ def create_app(database=DATABASE):
         except (ValueError, OverflowError):
             abort(400, "Enter a valid report month.")
         with closing(connect(database)) as db:
-            totals = db.execute(
-                """SELECT COALESCE(SUM(price_cents), 0) AS total,
+            stylist_totals = db.execute(
+                """SELECT stylist, COALESCE(SUM(price_cents), 0) AS total,
+                          COUNT(*) AS completed,
                           COUNT(*) - COUNT(price_cents) AS missing
                    FROM bookings
-                   WHERE status = 'completed' AND starts_at >= ? AND starts_at < ?""",
+                   WHERE status = 'completed' AND starts_at >= ? AND starts_at < ?
+                   GROUP BY stylist
+                   ORDER BY stylist""",
                 (first.isoformat(), next_month.isoformat()),
-            ).fetchone()
-        return render_template("revenue.html", month=month, totals=totals)
+            ).fetchall()
+        totals = {
+            "total": sum(row["total"] for row in stylist_totals),
+            "missing": sum(row["missing"] for row in stylist_totals),
+        }
+        return render_template("revenue.html", month=month, totals=totals, stylist_totals=stylist_totals)
 
     return app
