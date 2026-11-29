@@ -28,3 +28,8 @@ Import before launching. The importer creates `instance/chairtime.db` and skips 
 - Store appointment times as local ISO strings to minute precision and prices as integer cents. Preserve missing prices as SQL `NULL` and count them separately in revenue.
 - Allow adjacent bookings and ignore cancelled bookings in overlap checks. Flag existing overlaps on import. Only scheduled bookings can transition to completed or cancelled.
 - Keep tests isolated by passing a temporary database to `create_app()` and temporary CSV fixtures to `import_csvs()`.
+
+## Done means
+- Every new business rule gets its own pytest test, named after the rule.
+- Run the full test suite before you say you're done, and report the pass count.
+- Add one dated line to `CHANGELOG.md` describing the change for the salon owner, in plain English.
