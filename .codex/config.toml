@@ -1,0 +1,5 @@
+# Project MCP servers for Chairtime (module 10)
+[mcp_servers.playwright]
+command = "npx"
+args = ["-y", "@playwright/mcp@0.0.86", "--browser", "chrome", "--headless", "--isolated"]
+default_tools_approval_mode = "approve"
