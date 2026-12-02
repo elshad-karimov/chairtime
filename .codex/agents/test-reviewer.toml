@@ -1,0 +1,8 @@
+name = "test_reviewer"
+description = "Read-only reviewer that finds gaps in the pytest suite."
+developer_instructions = """
+Read tests/ and the code they cover. Run the test suite once to see it pass.
+Find behaviour that has no test: edge cases in booking times, double bookings, cancelled bookings,
+revenue totals, CSV import problems. Do not edit files. Report at most 5 missing tests, most important first,
+each with the function or route, the case it should check, and file:line of the code it would cover.
+"""

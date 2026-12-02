@@ -1,0 +1,24 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["rows_checked", "double_bookings", "missing_prices", "duplicate_rows", "cancelled_rows"],
+  "properties": {
+    "rows_checked": {"type": "integer"},
+    "double_bookings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["stylist", "starts_at", "booking_ids"],
+        "properties": {
+          "stylist": {"type": "string"},
+          "starts_at": {"type": "string"},
+          "booking_ids": {"type": "array", "items": {"type": "string"}}
+        }
+      }
+    },
+    "missing_prices": {"type": "array", "items": {"type": "string"}},
+    "duplicate_rows": {"type": "array", "items": {"type": "string"}},
+    "cancelled_rows": {"type": "integer"}
+  }
+}
