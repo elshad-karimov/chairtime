@@ -1,3 +1,4 @@
+- 2026-12-09 — New appointments can only be booked Monday through Saturday and must fit entirely between 09:00 and 18:00.
 - 2026-11-29 — You can download the monthly revenue report as a CSV with each stylist’s revenue and completed bookings, plus the salon totals.
 - 2026-11-29 — The monthly report now shows how much each stylist earned from completed bookings and how many they completed.
 - 2026-11-29 — Ask Codex for a short monthly revenue summary with each stylist’s completed bookings, a count of missing prices, and a comparison with the previous month.

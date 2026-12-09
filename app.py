@@ -90,6 +90,11 @@ def create_app(database=DATABASE):
                     error = "Enter a valid date and time."
                 if not error and (stylist not in stylists or not client or service is None):
                     error = "Choose a stylist and service and enter the client’s name."
+                if not error:
+                    if day.weekday() == 6:
+                        error = "The salon is closed on Sundays."
+                    elif clock < time(9) or end > datetime.combine(day, time(18)):
+                        error = "The whole appointment must fit between 09:00 and 18:00."
                 if error:
                     status = 400
                 else:

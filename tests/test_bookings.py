@@ -30,9 +30,9 @@ def seeded_app(tmp_path):
     return app.test_client(), database
 
 
-def book(client, time, stylist="Aisha"):
+def book(client, time, stylist="Aisha", day="2026-06-01"):
     return client.post("/book", data={
-        "date": "2026-06-01", "time": time, "stylist": stylist,
+        "date": day, "time": time, "stylist": stylist,
         "service": "S1", "client": "New Client",
     })
 
@@ -40,13 +40,34 @@ def book(client, time, stylist="Aisha"):
 def test_same_stylist_cannot_double_book(seeded_app):
     client, database = seeded_app
     assert book(client, "09:30").status_code == 409
-    assert book(client, "08:45").status_code == 409
+    assert book(client, "09:00").status_code == 409
     assert book(client, "09:30", "Leo").status_code == 303
     assert book(client, "09:45").status_code == 303
     assert book(client, "10:15").status_code == 303
     assert book(client, "10:30").status_code == 409
     with closing(connect(database)) as db:
         assert db.execute("SELECT COUNT(*) FROM bookings").fetchone()[0] == 8
+
+
+def test_bookings_are_rejected_on_sundays(seeded_app):
+    client, _ = seeded_app
+    response = book(client, "10:00", day="2026-06-07")
+    assert response.status_code == 400
+    assert b"The salon is closed on Sundays." in response.data
+
+
+@pytest.mark.parametrize("start_time", ["08:59", "17:31", "18:00", "23:45"])
+def test_whole_appointment_must_fit_within_business_hours(seeded_app, start_time):
+    client, _ = seeded_app
+    response = book(client, start_time, day="2026-06-06")
+    assert response.status_code == 400
+    assert b"The whole appointment must fit between 09:00 and 18:00." in response.data
+
+
+@pytest.mark.parametrize("start_time", ["09:00", "17:30"])
+def test_bookings_can_start_at_opening_or_end_at_closing(seeded_app, start_time):
+    client, _ = seeded_app
+    assert book(client, start_time, day="2026-06-06").status_code == 303
 
 
 def test_monthly_revenue_counts_only_priced_completed_bookings(seeded_app):
